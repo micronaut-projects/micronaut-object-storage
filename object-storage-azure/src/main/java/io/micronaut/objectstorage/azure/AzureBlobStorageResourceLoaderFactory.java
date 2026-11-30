@@ -39,6 +39,12 @@ import java.util.stream.Collectors;
 @Internal
 public class AzureBlobStorageResourceLoaderFactory {
 
+    /**
+     * The {@code azb:} resource loader over every configured Azure Blob Storage object storage.
+     *
+     * @param beanContext The bean context
+     * @return The resource loader
+     */
     @Singleton
     @Requires(beans = AzureBlobStorageConfiguration.class)
     ResourceLoader azureBlobStorageResourceLoader(BeanContext beanContext) {

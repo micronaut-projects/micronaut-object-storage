@@ -39,6 +39,12 @@ import java.util.stream.Collectors;
 @Internal
 public class GoogleCloudStorageResourceLoaderFactory {
 
+    /**
+     * The {@code gs:} resource loader over every configured Google Cloud Storage object storage.
+     *
+     * @param beanContext The bean context
+     * @return The resource loader
+     */
     @Singleton
     @Requires(beans = GoogleCloudStorageConfiguration.class)
     ResourceLoader googleCloudStorageResourceLoader(BeanContext beanContext) {
