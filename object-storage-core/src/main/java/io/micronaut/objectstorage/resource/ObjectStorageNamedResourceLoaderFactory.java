@@ -46,6 +46,13 @@ public class ObjectStorageNamedResourceLoaderFactory {
         ObjectStorageResourceParser.OS_SCHEME
     );
 
+    /**
+     * A resource loader for each configured object storage, whose prefix is the storage's name.
+     *
+     * @param configuration The object storage configuration
+     * @param beanContext The bean context
+     * @return The resource loader
+     */
     @EachBean(ObjectStorageConfiguration.class)
     ResourceLoader namedResourceLoader(ObjectStorageConfiguration configuration,
                                        BeanContext beanContext) {

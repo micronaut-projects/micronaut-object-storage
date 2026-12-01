@@ -34,6 +34,12 @@ import java.util.List;
 @Internal
 public class OracleCloudStorageResourceLoaderFactory {
 
+    /**
+     * The {@code os:} resource loader over every configured Oracle Cloud object storage.
+     *
+     * @param beanContext The bean context
+     * @return The resource loader
+     */
     @Singleton
     @Requires(beans = OracleCloudStorageConfiguration.class)
     ResourceLoader oracleCloudStorageResourceLoader(BeanContext beanContext) {

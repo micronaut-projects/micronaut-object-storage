@@ -39,6 +39,12 @@ import java.util.stream.Collectors;
 @Internal
 public class AwsS3ResourceLoaderFactory {
 
+    /**
+     * The {@code s3:} resource loader over every configured AWS S3 object storage.
+     *
+     * @param beanContext The bean context
+     * @return The resource loader
+     */
     @Singleton
     @Requires(beans = AwsS3Configuration.class)
     ResourceLoader awsS3ResourceLoader(BeanContext beanContext) {
