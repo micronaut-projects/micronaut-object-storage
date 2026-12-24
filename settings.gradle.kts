@@ -30,6 +30,7 @@ include("doc-examples:example-java")
 include("doc-examples:example-groovy")
 include("doc-examples:example-kotlin")
 include("doc-examples:example-python")
+include("doc-examples:example-scala")
 include("test-suite-utils")
 configure<MicronautBuildSettingsExtension> {
     useStandardizedProjectNames.set(true)

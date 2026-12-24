@@ -29,3 +29,8 @@ snippet::example.PresignedUploadController[project-base="doc-examples/example", 
 
 <1> Build a provider-agnostic api:objectstorage.request.CreatePresignedUploadRequest[] with the target object key and expiry.
 <2> Return the signed URL, HTTP method, headers, and expiry from api:objectstorage.response.PresignedUpload[] so the client can replay them exactly.
+
+[.multi-language-text.lang-scala]
+--
+`CreateUploadCommand` and `PresignedUploadResponse` are case classes annotated with `@Serdeable`, which https://micronaut-projects.github.io/micronaut-serialization/latest/guide/[Micronaut Serialization] reads and writes.
+--
