@@ -1,3 +1,4 @@
+import { LoggedMessages } from "java:example";
 import { BucketOperations } from "java:io.micronaut.objectstorage.bucket";
 import { MicronautTest } from "java:io.micronaut.test.extensions.junit5.annotation";
 import { Inject, Named } from "java:jakarta.inject";
@@ -13,7 +14,14 @@ export class BucketServiceTest {
 
     @Test
     async itCreatesAndDeletesABucket(): Promise<void> {
-        await this.service.manageBucket("managed-bucket");
+        const log = new LoggedMessages("example.BucketService");
+        try {
+            await this.service.manageBucket("managed-bucket");
+            // the sample logs the name of the bucket it retrieved before it deletes the bucket
+            Assertions.assertTrue(log.messages().contains("managed-bucket"));
+        } finally {
+            log.close();
+        }
         Assertions.assertFalse(await this.buckets.exists("managed-bucket"));
     }
 

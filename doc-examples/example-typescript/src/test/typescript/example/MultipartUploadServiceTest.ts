@@ -17,6 +17,10 @@ export class MultipartUploadServiceTest {
         Assertions.assertEquals("video.mp4", await this.service.uploadVideo("video.mp4", nonFinalChunk, new Uint8Array(3)));
 
         const video = (await this.objectStorage.retrieve("video.mp4")).get();
-        Assertions.assertEquals(nonFinalChunk.length + 3, Number(video.getNativeEntry().contentLength()));
+        try {
+            Assertions.assertEquals(nonFinalChunk.length + 3, Number(video.getNativeEntry().contentLength()));
+        } finally {
+            video.getInputStream().close();
+        }
     }
 }

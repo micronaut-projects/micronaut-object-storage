@@ -5,6 +5,7 @@ import io.micronaut.context.ApplicationContextConfigurer;
 import io.micronaut.context.annotation.ContextConfigurer;
 import io.micronaut.context.env.Environment;
 import io.micronaut.context.env.PropertySource;
+import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.localstack.LocalStackContainer;
 import org.testcontainers.utility.DockerImageName;
 
@@ -14,7 +15,7 @@ import java.util.Map;
 import static io.micronaut.objectstorage.test.ObjectStorageTestConstants.LOCAL_STACK_DOCKER_IMAGE;
 
 /**
- * Starts the shared LocalStack container and supplies its S3 endpoint and credentials to the Python
+ * Starts the shared LocalStack container and supplies its S3 endpoint and credentials to the TypeScript
  * tests run with the {@code ec2} environment, like the {@code TestPropertyProvider} of the Java,
  * Kotlin and Groovy example tests does.
  * <p>
@@ -54,7 +55,10 @@ public class LocalStackTestConfigurer implements ApplicationContextConfigurer {
             container.start();
             for (String bucket : List.of(BUCKET_NAME, PICTURES_BUCKET_NAME)) {
                 try {
-                    container.execInContainer("awslocal", "s3api", "create-bucket", "--bucket", bucket);
+                    ExecResult result = container.execInContainer("awslocal", "s3api", "create-bucket", "--bucket", bucket);
+                    if (result.getExitCode() != 0) {
+                        throw new IllegalStateException("awslocal exited with " + result.getExitCode() + ": " + result.getStderr());
+                    }
                 } catch (Exception e) {
                     throw new IllegalStateException("Could not create the LocalStack bucket " + bucket, e);
                 }
