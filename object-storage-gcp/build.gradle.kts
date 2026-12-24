@@ -14,10 +14,10 @@ dependencies {
         api("io.opentelemetry:opentelemetry-api:1.67.0") {
             because("Require a version without GHSA-ccrj-gw8r-854m brought by google-cloud-storage")
         }
-        api("com.fasterxml.jackson.core:jackson-core:2.23.0") {
+        api("com.fasterxml.jackson.core:jackson-core:2.23.1") {
             because("Require a version without the known Jackson Databind vulnerabilities brought by google-cloud-storage")
         }
-        api("com.fasterxml.jackson.core:jackson-databind:2.23.0") {
+        api("com.fasterxml.jackson.core:jackson-databind:2.23.1") {
             because("Require a version without the known Jackson Databind vulnerabilities brought by google-cloud-storage")
         }
     }
