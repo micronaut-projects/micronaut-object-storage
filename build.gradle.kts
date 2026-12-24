@@ -4,10 +4,6 @@ plugins {
     io.micronaut.build.internal.parent
 }
 
-repositories {
-    mavenCentral()
-}
-
 if (System.getenv("SONAR_TOKEN") != null) {
     configure<SonarExtension> {
         properties {
