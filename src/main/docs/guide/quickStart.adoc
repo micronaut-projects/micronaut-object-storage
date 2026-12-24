@@ -11,6 +11,9 @@ parent interface that allows you to use the API in a generic way for all cloud p
 
 snippet::example.ProfileService[project-base="doc-examples/example", source="main", indent="0", tags="beginclass,endclass"]
 
+[.lang-typescript]
+NOTE: The operations of an injected `ObjectStorageOperations` block, so in TypeScript they return a `Promise`. Await it: the operation runs on another thread, and the event loop is free meanwhile.
+
 If your application is not multi-cloud, and/or you need cloud-specific details, you can use a concrete implementation.
 For example, for AWS S3:
 
@@ -102,6 +105,9 @@ snippet::example.ProfileService[project-base="doc-examples/example", source="mai
 <1> The retrieve operation returns an api:objectstorage.ObjectStorageEntry[], from which you can get an `InputStream`.
     There is also a `getNativeEntry()` method that gives you access to the cloud vendor-specific response object.
 
+[.lang-typescript]
+NOTE: Reading the `InputStream` blocks, which an event loop must never do. `@ExecuteOn` has an effect when Micronaut or Java code calls the method. If a controller written in TypeScript calls it, annotate the method of the controller with `@ExecuteOn` too.
+
 If you prefer URI-based resolution, you can retrieve the same object through api:io.micronaut.core.io.ResourceResolver[]:
 
 snippet::example.LogoService[project-base="doc-examples/example", source="main", indent="0", tags="class"]
@@ -109,6 +115,9 @@ snippet::example.LogoService[project-base="doc-examples/example", source="main",
 <1> The api:io.micronaut.core.io.ResourceResolver[] bean aggregates the `ResourceLoader` beans published by the
     configured storages.
 <2> The `pictures` storage resolves the URI to the object with the key `avatars/logo.png`.
+
+[.lang-typescript]
+NOTE: A `ResourceResolver` blocks too, and does not return a `Promise`. What the note above says about `@ExecuteOn` holds here as well.
 
 == Deleting files
 
