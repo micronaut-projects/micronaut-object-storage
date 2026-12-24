@@ -5,9 +5,12 @@ import io.micronaut.http.annotation.{Controller, Post}
 import io.micronaut.http.multipart.{CompletedFileUpload, StreamingFileUpload}
 import io.micronaut.objectstorage.aws.AwsS3Operations
 import io.micronaut.objectstorage.request.UploadRequest
+import io.micronaut.scheduling.TaskExecutors
+import io.micronaut.scheduling.annotation.ExecuteOn
 import software.amazon.awssdk.services.s3.model.ObjectCannedACL
 
 //tag::beginclass[]
+@ExecuteOn(TaskExecutors.BLOCKING)
 @Controller
 class UploadController(objectStorage: AwsS3Operations) {
 //end::beginclass[]

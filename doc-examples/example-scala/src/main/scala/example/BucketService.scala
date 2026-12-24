@@ -3,6 +3,7 @@ package example
 import io.micronaut.objectstorage.bucket.{BucketOperations, ReactiveBucketOperations}
 import jakarta.inject.{Named, Singleton}
 import org.reactivestreams.Publisher
+import reactor.core.publisher.Mono
 
 //tag::beginclass[]
 @Singleton
@@ -24,9 +25,11 @@ class BucketService(
   //end::bucket-operations[]
 
   //tag::reactive-bucket-operations[]
-  def manageBucketReactive(name: String): Unit =
-    val create: Publisher[Void] = reactiveBucketOperations.create(name)
-    val exists: Publisher[java.lang.Boolean] = reactiveBucketOperations.exists(name)
+  def manageBucketReactive(name: String): Publisher[java.lang.Boolean] =
+    val create = Mono.from(reactiveBucketOperations.create(name))
+    val exists = Mono.from(reactiveBucketOperations.exists(name))
+
+    create.`then`(exists)
   //end::reactive-bucket-operations[]
 
 //tag::endclass[]
