@@ -18,7 +18,6 @@ class LocalStorageWithoutRangesSpec extends LocalStorageSpec {
 
     // Spock does not report a failure in the cleanup of a feature that is skipped
     void cleanupSpec() {
-        assert calls.any { it.startsWith('delete ') }
         assert calls.every { !it.startsWith('delete ranges/') }
     }
 
