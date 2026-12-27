@@ -259,7 +259,7 @@ public class LocalStorageOperations implements ObjectStorageOperations<
         if (channel != null) {
             try {
                 channel.close();
-            } catch (IOException e) {
+            } catch (IOException _) {
                 // The failure that left the channel open is the one to report.
             }
         }

@@ -192,7 +192,7 @@ public class AwsS3Operations implements ObjectStorageOperations<
                 .range(request.range().toString())
                 .ifMatch(request.eTag())
                 .build());
-        } catch (NoSuchKeyException e) {
+        } catch (NoSuchKeyException _) {
             return Optional.empty();
         } catch (AwsServiceException e) {
             throw RangeFailures.failed(request, e.statusCode(), e);
