@@ -239,7 +239,7 @@ public class OracleCloudStorageOperations
                 .namespaceName(configuration.getNamespace())
                 .prefix(request.getPrefix().orElse(null))
                 .limit(request.getPageSize())
-                .startAfter(request.getContinuationToken().orElse(null))
+                .start(request.getContinuationToken().orElse(null))
                 .build());
 
             List<String> keys = response.getListObjects()

@@ -4,8 +4,6 @@ import com.oracle.bmc.Region
 import com.oracle.bmc.auth.RegionProvider
 import com.oracle.bmc.model.BmcException
 import com.oracle.bmc.objectstorage.ObjectStorageAsyncClient
-import com.oracle.bmc.objectstorage.model.ListObjects
-import com.oracle.bmc.objectstorage.model.ObjectSummary
 import com.oracle.bmc.objectstorage.requests.CopyObjectRequest
 import com.oracle.bmc.objectstorage.requests.ListObjectsRequest as OciListObjectsRequest
 import com.oracle.bmc.objectstorage.requests.PutObjectRequest
@@ -65,67 +63,45 @@ class OracleCloudStorageReactiveOperationsSpec extends Specification {
         capturedRequest.putObjectBody != null
     }
 
-    void "listObjects aggregates OCI pagination tokens"() {
+    void "listObjects lists every object of a bucket with more objects than one page"() {
         given:
-        OracleCloudStorageConfiguration configuration = configuration()
         ObjectStorageAsyncClient asyncClient = Mock()
-        RegionProvider regionProvider = Stub(RegionProvider)
         OracleCloudStorageReactiveOperations operations =
-            new OracleCloudStorageReactiveOperations(configuration, asyncClient, regionProvider)
-        OciListObjectsRequest firstRequest = null
-        OciListObjectsRequest secondRequest = null
-        int listInvocation = 0
-
-        asyncClient.listObjects(_ as OciListObjectsRequest, _ as AsyncHandler<OciListObjectsRequest, OciListObjectsResponse>) >> {
-                OciListObjectsRequest request,
-                AsyncHandler<OciListObjectsRequest, OciListObjectsResponse> handler ->
-            if (listInvocation++ == 0) {
-                firstRequest = request
-                handler.onSuccess(request, listObjectsResponse(["animals/cat.txt"], "animals/dog.txt"))
-            } else {
-                secondRequest = request
-                handler.onSuccess(request, listObjectsResponse(["animals/dog.txt"], null))
-            }
-            Stub(Future)
-        }
+            new OracleCloudStorageReactiveOperations(configuration(), asyncClient, Stub(RegionProvider))
+        List<String> names = (1..2001).collect { "object-${it.toString().padLeft(4, '0')}".toString() }
+        List<OciListObjectsRequest> requests = stubListing(asyncClient, 3, names)
 
         when:
         Set<String> keys = Mono.from(operations.listObjects()).block()
 
         then:
-        keys == ["animals/cat.txt", "animals/dog.txt"] as Set
-        firstRequest.prefix == null
-        firstRequest.startAfter == null
-        firstRequest.limit == 1000
-        secondRequest.startAfter == "animals/dog.txt"
+        names - keys == []
+        keys as List == names
+        requests.size() == 3
+        requests.every { it.prefix == null && it.limit == 1000 }
     }
 
-    void "listObjects page delegates the OCI continuation token"() {
+    void "listObjects lists every object once when replaying the OCI continuation token"() {
         given:
-        OracleCloudStorageConfiguration configuration = configuration()
         ObjectStorageAsyncClient asyncClient = Mock()
-        RegionProvider regionProvider = Stub(RegionProvider)
         OracleCloudStorageReactiveOperations operations =
-            new OracleCloudStorageReactiveOperations(configuration, asyncClient, regionProvider)
-        OciListObjectsRequest capturedRequest = null
-
-        asyncClient.listObjects(_ as OciListObjectsRequest, _ as AsyncHandler<OciListObjectsRequest, OciListObjectsResponse>) >> {
-                OciListObjectsRequest request,
-                AsyncHandler<OciListObjectsRequest, OciListObjectsResponse> handler ->
-            capturedRequest = request
-            handler.onSuccess(request, listObjectsResponse(["animals/cat.txt"], "animals/dog.txt"))
-            Stub(Future)
-        }
+            new OracleCloudStorageReactiveOperations(configuration(), asyncClient, Stub(RegionProvider))
+        List<OciListObjectsRequest> requests = stubListing(asyncClient, 2, [
+            "animals/cat.txt", "animals/dog.txt", "animals/fox.txt", "plants/oak.txt"
+        ])
 
         when:
-        def page = Mono.from(operations.listObjects(new ListObjectsRequest(5, "animals/", "token-1"))).block()
+        def firstPage = Mono.from(operations.listObjects(new ListObjectsRequest(2, "animals/", null))).block()
+        def secondPage = Mono.from(operations.listObjects(
+            new ListObjectsRequest(2, "animals/", firstPage.continuationToken.get()))).block()
 
         then:
-        page.keys == ["animals/cat.txt"]
-        page.continuationToken.orElse(null) == "animals/dog.txt"
-        capturedRequest.prefix == "animals/"
-        capturedRequest.startAfter == "token-1"
-        capturedRequest.limit == 5
+        firstPage.keys == ["animals/cat.txt", "animals/dog.txt"]
+        firstPage.continuationToken.get() == "animals/fox.txt"
+        secondPage.keys == ["animals/fox.txt"]
+        !secondPage.continuationToken.present
+        requests.size() == 2
+        requests.every { it.prefix == "animals/" && it.limit == 2 }
     }
 
     void "copy and retrieval delegate to the native async client"() {
@@ -232,12 +208,16 @@ class OracleCloudStorageReactiveOperationsSpec extends Specification {
         configuration
     }
 
-    private static OciListObjectsResponse listObjectsResponse(List<String> keys, String continuationToken) {
-        OciListObjectsResponse.builder()
-            .listObjects(ListObjects.builder()
-                .objects(keys.collect { key -> ObjectSummary.builder().name(key).build() })
-                .nextStartWith(continuationToken)
-                .build())
-            .build()
+    private List<OciListObjectsRequest> stubListing(ObjectStorageAsyncClient asyncClient, int maxCalls, List<String> names) {
+        OciObjectListing listing = new OciObjectListing(names)
+        List<OciListObjectsRequest> requests = []
+        (_..maxCalls) * asyncClient.listObjects(_ as OciListObjectsRequest, _ as AsyncHandler<OciListObjectsRequest, OciListObjectsResponse>) >> {
+                OciListObjectsRequest request,
+                AsyncHandler<OciListObjectsRequest, OciListObjectsResponse> handler ->
+            requests << request
+            handler.onSuccess(request, listing.list(request))
+            Stub(Future)
+        }
+        requests
     }
 }
