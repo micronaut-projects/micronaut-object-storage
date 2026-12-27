@@ -291,7 +291,9 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
         }
 
         cleanup:
-        objectStorage.delete(key)
+        if (ranged) {
+            objectStorage.delete(key)
+        }
     }
 
     void 'it has no range for a missing object'() {
@@ -318,7 +320,9 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
         thrown(RangeNotSatisfiableException)
 
         cleanup:
-        objectStorage.delete(key)
+        if (ranged) {
+            objectStorage.delete(key)
+        }
 
         where:
         content | byteRange
@@ -354,7 +358,9 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
         thrown(ObjectModifiedException)
 
         cleanup:
-        objectStorage.delete(key)
+        if (ranged) {
+            objectStorage.delete(key)
+        }
 
         where:
         byteRange << [ByteRange.from(5), ByteRange.last(4)]
