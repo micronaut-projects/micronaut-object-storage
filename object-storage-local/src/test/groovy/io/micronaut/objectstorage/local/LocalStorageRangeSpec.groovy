@@ -51,6 +51,26 @@ class LocalStorageRangeSpec extends Specification {
         content.close()
     }
 
+    void 'reading #length bytes at #offset into one byte is refused with #left bytes left'() {
+        given:
+        operations.upload(UploadRequest.fromBytes('micronaut'.bytes, 'key'))
+        InputStream content = range(ByteRange.of(2, 1)).inputStream
+        content.skip(1 - left)
+
+        when:
+        content.read(new byte[1], offset, length)
+
+        then:
+        thrown(IndexOutOfBoundsException)
+        content.available() == left
+
+        cleanup:
+        content.close()
+
+        where:
+        [left, [offset, length]] << [[1, 0], [[0, 2], [1, 1], [-1, 1], [0, -1]]].combinations()
+    }
+
     void 'the content is of the object that the ETag is of, even if the object is replaced meanwhile'() {
         given:
         operations.upload(UploadRequest.fromBytes('micronaut'.bytes, 'key'))

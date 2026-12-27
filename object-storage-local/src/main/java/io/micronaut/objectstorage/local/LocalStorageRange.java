@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -112,6 +113,8 @@ public class LocalStorageRange extends LocalStorageEntry implements ObjectStorag
 
         @Override
         public int read(byte[] bytes, int offset, int length) throws IOException {
+            // The length that is passed on can be smaller, so an invalid one would not be noticed there
+            Objects.checkFromIndexSize(offset, length, bytes.length);
             if (remaining == 0 && length > 0) {
                 return -1;
             }
