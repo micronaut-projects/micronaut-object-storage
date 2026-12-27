@@ -18,7 +18,8 @@ include::doc-examples/example-java/src/test/resources/application-ec2.yml[]
 ----
 
 The concrete implementation of `ObjectStorageOperations` is api:objectstorage.aws.AwsS3Operations[].
-It also implements api:objectstorage.multipart.MultipartObjectStorageOperations[] for multipart upload lifecycle support.
+It also implements api:objectstorage.multipart.MultipartObjectStorageOperations[] for multipart upload lifecycle support
+and api:objectstorage.range.RangedObjectStorageOperations[] for <<rangedReads,ranged reads>>.
 
 You can also resolve objects through Micronaut's `ResourceLoader` abstraction:
 

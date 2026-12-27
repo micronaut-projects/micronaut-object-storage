@@ -16,6 +16,13 @@
 package io.micronaut.objectstorage
 
 import io.micronaut.objectstorage.bucket.BucketOperations
+import io.micronaut.objectstorage.range.ByteRange
+import io.micronaut.objectstorage.range.ContentRange
+import io.micronaut.objectstorage.range.ObjectModifiedException
+import io.micronaut.objectstorage.range.ObjectStorageRange
+import io.micronaut.objectstorage.range.RangeNotSatisfiableException
+import io.micronaut.objectstorage.range.RangedObjectStorageOperations
+import io.micronaut.objectstorage.range.RetrieveRangeRequest
 import io.micronaut.objectstorage.request.CreatePresignedUploadRequest
 import io.micronaut.objectstorage.request.ListObjectsRequest
 import io.micronaut.objectstorage.request.UploadRequest
@@ -253,6 +260,100 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
         testFiles.each { storage.delete(it.uploadRequest.key) }
     }
 
+    void 'it can retrieve a range of an object'() {
+        given:
+        String key = "ranges/${System.nanoTime()}.txt"
+        UploadRequest uploadRequest = UploadRequest.fromBytes(TEXT.bytes, key, CONTENT_TYPE)
+        uploadRequest.metadata = METADATA
+        UploadResponse<?> uploaded = objectStorage.upload(uploadRequest)
+
+        expect:
+        [
+            (ByteRange.of(0, 5))   : ['micro', new ContentRange(0, 5, 9)],
+            (ByteRange.of(5, 4))   : ['naut', new ContentRange(5, 4, 9)],
+            (ByteRange.of(8, 1))   : ['t', new ContentRange(8, 1, 9)],
+            (ByteRange.of(5, 100)) : ['naut', new ContentRange(5, 4, 9)],
+            (ByteRange.from(5))    : ['naut', new ContentRange(5, 4, 9)],
+            (ByteRange.from(0))    : [TEXT, new ContentRange(0, 9, 9)],
+            (ByteRange.last(4))    : ['naut', new ContentRange(5, 4, 9)],
+            (ByteRange.last(100))  : [TEXT, new ContentRange(0, 9, 9)],
+        ].each { byteRange, expected ->
+            ObjectStorageRange<?> range = rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, byteRange)).get()
+            assert range.inputStream.withCloseable { it.text } == expected[0]
+            assert range.contentRange == expected[1]
+            assert range.key == key
+            assert range.ETag == Optional.of(uploaded.ETag)
+            assert range.contentType == Optional.of(CONTENT_TYPE)
+            if (emulatorSupportsMetadata()) {
+                assert range.metadata == METADATA
+            }
+        }
+
+        cleanup:
+        objectStorage.delete(key)
+    }
+
+    void 'it has no range for a missing object'() {
+        expect:
+        rangedObjectStorage.retrieveRange(new RetrieveRangeRequest("ranges/missing-${System.nanoTime()}", byteRange)).empty
+
+        where:
+        byteRange << [ByteRange.of(0, 5), ByteRange.from(5), ByteRange.last(5)]
+    }
+
+    void 'it refuses a range without any byte of the object'() {
+        given:
+        String key = "ranges/${System.nanoTime()}.txt"
+        objectStorage.upload(UploadRequest.fromBytes(content.bytes, key, CONTENT_TYPE))
+
+        when:
+        rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, byteRange))
+
+        then:
+        thrown(RangeNotSatisfiableException)
+
+        cleanup:
+        objectStorage.delete(key)
+
+        where:
+        content | byteRange
+        TEXT    | ByteRange.of(9, 1)
+        TEXT    | ByteRange.from(100)
+        ''      | ByteRange.of(0, 1)
+        ''      | ByteRange.from(0)
+        ''      | ByteRange.last(1)
+    }
+
+    void 'it can retrieve further ranges of the same object by its ETag'() {
+        given:
+        String key = "ranges/${System.nanoTime()}.txt"
+        objectStorage.upload(UploadRequest.fromBytes(TEXT.bytes, key, CONTENT_TYPE))
+
+        when:
+        ObjectStorageRange<?> first = rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, ByteRange.of(0, 5))).get()
+        first.inputStream.close()
+        String eTag = first.ETag.get()
+
+        then:
+        [ByteRange.from(5), ByteRange.last(4)].each { next ->
+            ObjectStorageRange<?> second = rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, next, eTag)).get()
+            assert second.inputStream.withCloseable { it.text } == 'naut'
+        }
+
+        when:
+        objectStorage.upload(UploadRequest.fromBytes(NEW_TEXT.bytes, key, CONTENT_TYPE))
+        rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, byteRange, eTag))
+
+        then:
+        thrown(ObjectModifiedException)
+
+        cleanup:
+        objectStorage.delete(key)
+
+        where:
+        byteRange << [ByteRange.from(5), ByteRange.last(4)]
+    }
+
     void 'it can upload an object through a portable presigned request when supported'() {
         given:
         ObjectStorageOperations<?, ?, ?> storage = getObjectStorage()
@@ -301,6 +402,13 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
     abstract ObjectStorageOperations<?, ?, ?> getObjectStorage()
 
     abstract BucketOperations<?> getBucketOperations()
+
+    RangedObjectStorageOperations<?> getRangedObjectStorage() {
+        if (!(objectStorage instanceof RangedObjectStorageOperations)) {
+            throw new TestAbortedException('The storage does not implement ranged reads')
+        }
+        return objectStorage as RangedObjectStorageOperations<?>
+    }
 
     boolean supportsPresignedUploadRoundTrip() {
         false

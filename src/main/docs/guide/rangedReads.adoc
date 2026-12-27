@@ -1,0 +1,54 @@
+Use api:objectstorage.range.RangedObjectStorageOperations[] to read a part of an object without transferring the rest,
+for example the end of a log file, or the next part of a download that was interrupted. All providers implement it.
+This contract is additive to api:objectstorage.ObjectStorageOperations[], so you can inject either of them for the same
+storage.
+
+A api:objectstorage.range.RetrieveRangeRequest[] names an object and a api:objectstorage.range.ByteRange[]:
+
+[cols="1,2"]
+|===
+| Range | Selects
+
+| `ByteRange.of(offset, length)`
+| At most `length` bytes from `offset`
+
+| `ByteRange.from(offset)`
+| All bytes from `offset`
+
+| `ByteRange.last(length)`
+| The last `length` bytes, or all bytes if the object is smaller
+|===
+
+This example reads the end of an object:
+
+snippet::example.DownloadService[project-base="doc-examples/example", source="main", indent="0", tags="end"]
+
+<1> You do not need the size of the object to read its end.
+<2> The result is empty if there is no object with that key.
+<3> Always close the content, even if you do not read it, because it can hold a connection.
+
+The result is a api:objectstorage.range.ObjectStorageRange[]. It has the metadata and the content type of the object, like
+the result of `retrieve`, and also the size of the whole object and its ETag. The content has fewer bytes than requested if
+the object ends before the range does. If the object has no byte in the range, which is always so for an empty object, the
+request fails with a api:objectstorage.range.RangeNotSatisfiableException[].
+
+== Reading several ranges of the same object
+
+An object can be replaced between two requests. Pass the ETag of the first result to the next requests, so that all ranges
+are of the same content:
+
+snippet::example.DownloadService[project-base="doc-examples/example", source="main", indent="0", tags="parts"]
+
+<1> The first request has no ETag, and reads the current object.
+<2> Every result has the size of the whole object.
+<3> The other requests fail with a api:objectstorage.range.ObjectModifiedException[] if the object was replaced. Only a
+    file in local storage that was not uploaded with this API has no ETag. The example then reads the parts without this check.
+
+== Differences between providers
+
+- Amazon S3, Oracle Cloud Infrastructure Object Storage and local storage need one request for a range.
+- Google Cloud Storage needs two requests for a range: one for the size and the ETag of the object, and one for the content.
+- Azure Blob Storage needs one request for every 4 MiB of a range, and one more for `ByteRange.last`.
+- Google Cloud Storage and Azure Blob Storage can still request content while you read it. Reading fails with an
+  `IOException` if the object is replaced before that.
+- A storage that is compatible with Amazon S3 but ignores ranges is an error. The whole object is not downloaded instead.

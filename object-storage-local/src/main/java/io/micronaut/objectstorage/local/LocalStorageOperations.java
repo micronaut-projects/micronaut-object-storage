@@ -25,21 +25,31 @@ import io.micronaut.objectstorage.configuration.ToggeableCondition;
 import io.micronaut.objectstorage.metadata.ObjectMetadataEntry;
 import io.micronaut.objectstorage.metadata.ObjectMetadataOperations;
 import io.micronaut.objectstorage.metadata.ObjectMetadataWrite;
+import io.micronaut.objectstorage.range.ContentRange;
+import io.micronaut.objectstorage.range.ObjectModifiedException;
+import io.micronaut.objectstorage.range.ObjectStorageRange;
+import io.micronaut.objectstorage.range.RangeNotSatisfiableException;
+import io.micronaut.objectstorage.range.RangedObjectStorageOperations;
+import io.micronaut.objectstorage.range.RetrieveRangeRequest;
 import io.micronaut.objectstorage.request.ListObjectsRequest;
 import io.micronaut.objectstorage.request.UploadRequest;
 import io.micronaut.objectstorage.response.ListObjectsResponse;
 import io.micronaut.objectstorage.response.UploadResponse;
 import jakarta.inject.Inject;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -67,7 +77,7 @@ import java.util.stream.Stream;
 public class LocalStorageOperations implements ObjectStorageOperations<
     LocalStorageOperations.LocalStorageFile,
     LocalStorageOperations.LocalStorageFile,
-    LocalStorageOperations.LocalStorageFile> {
+    LocalStorageOperations.LocalStorageFile>, RangedObjectStorageOperations<Path> {
 
     /**
      * Legacy local metadata sidecar directory.
@@ -183,6 +193,75 @@ public class LocalStorageOperations implements ObjectStorageOperations<
             path,
             objectMetadataOperations.retrieve(key).map(ObjectMetadataEntry::metadata).orElse(Collections.emptyMap())
         ));
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @since 3.2.0
+     */
+    @Override
+    @NonNull
+    public Optional<ObjectStorageRange<Path>> retrieveRange(@NonNull RetrieveRangeRequest request) {
+        String key = request.key();
+        Path file = layout.objectPath(key);
+        Lock bucketLock = LocalStorageLocks.bucketReadLock(layout.configuredBucketPath());
+        ReentrantLock mutationLock = LocalStorageLocks.objectMutationLock(file);
+        bucketLock.lock();
+        try {
+            // An upload replaces the file and then its metadata. The lock keeps the content and the ETag together.
+            mutationLock.lock();
+            try {
+                return openRange(request, file);
+            } finally {
+                mutationLock.unlock();
+            }
+        } finally {
+            bucketLock.unlock();
+        }
+    }
+
+    private Optional<ObjectStorageRange<Path>> openRange(RetrieveRangeRequest request, Path file) {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        String key = request.key();
+        Optional<ObjectMetadataEntry<Path>> metadata = objectMetadataOperations.retrieve(key);
+        String eTag = metadata.map(ObjectMetadataEntry::etag).orElse(null);
+        if (request.eTag() != null && !request.eTag().equals(eTag)) {
+            throw new ObjectModifiedException(request, null);
+        }
+        SeekableByteChannel channel = null;
+        try {
+            channel = Files.newByteChannel(file, Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
+            ContentRange contentRange = request.range().resolve(channel.size())
+                .orElseThrow(() -> new RangeNotSatisfiableException(request, null));
+            channel.position(contentRange.offset());
+            LocalStorageRange range = new LocalStorageRange(
+                key,
+                file,
+                metadata.map(ObjectMetadataEntry::metadata).orElse(Map.of()),
+                Channels.newInputStream(channel),
+                contentRange,
+                eTag
+            );
+            channel = null;
+            return Optional.of(range);
+        } catch (IOException e) {
+            throw new ObjectStorageException("Error opening input stream for file: " + file, e);
+        } finally {
+            closeQuietly(channel);
+        }
+    }
+
+    private static void closeQuietly(@Nullable SeekableByteChannel channel) {
+        if (channel != null) {
+            try {
+                channel.close();
+            } catch (IOException e) {
+                // The failure that left the channel open is the one to report.
+            }
+        }
     }
 
     @Override

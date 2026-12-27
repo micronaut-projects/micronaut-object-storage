@@ -24,13 +24,17 @@ import com.azure.storage.blob.BlobContainerClient;
 import com.azure.storage.blob.models.BlobHttpHeaders;
 import com.azure.storage.blob.models.BlobItem;
 import com.azure.storage.blob.models.BlobProperties;
+import com.azure.storage.blob.models.BlobRange;
 import com.azure.storage.blob.models.BlobRequestConditions;
+import com.azure.storage.blob.models.BlobStorageException;
 import com.azure.storage.blob.models.BlockBlobItem;
 import com.azure.storage.blob.models.ListBlobsOptions;
+import com.azure.storage.blob.options.BlobInputStreamOptions;
 import com.azure.storage.blob.options.BlobParallelUploadOptions;
 import com.azure.storage.blob.options.BlockBlobSimpleUploadOptions;
 import com.azure.storage.blob.sas.BlobSasPermission;
 import com.azure.storage.blob.sas.BlobServiceSasSignatureValues;
+import com.azure.storage.blob.specialized.BlobInputStream;
 import com.azure.storage.common.StorageSharedKeyCredential;
 import com.azure.storage.common.sas.SasProtocol;
 import io.micronaut.context.annotation.EachBean;
@@ -39,6 +43,13 @@ import io.micronaut.context.annotation.Requires;
 import io.micronaut.core.util.CollectionUtils;
 import io.micronaut.objectstorage.ObjectStorageException;
 import io.micronaut.objectstorage.ObjectStorageOperations;
+import io.micronaut.objectstorage.internal.RangeFailures;
+import io.micronaut.objectstorage.range.ByteRange;
+import io.micronaut.objectstorage.range.ContentRange;
+import io.micronaut.objectstorage.range.ObjectStorageRange;
+import io.micronaut.objectstorage.range.RangeNotSatisfiableException;
+import io.micronaut.objectstorage.range.RangedObjectStorageOperations;
+import io.micronaut.objectstorage.range.RetrieveRangeRequest;
 import io.micronaut.objectstorage.request.CreatePresignedUploadRequest;
 import io.micronaut.objectstorage.request.ListObjectsRequest;
 import io.micronaut.objectstorage.request.UploadRequest;
@@ -51,6 +62,7 @@ import org.jspecify.annotations.Nullable;
 import java.io.BufferedInputStream;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.HttpURLConnection;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -78,7 +90,8 @@ import static java.lang.Boolean.TRUE;
 @Requires(beans = BlobContainerClient.class)
 @Requires(condition = AzureBlobStorageEnabledCondition.class)
 public class AzureBlobStorageOperations
-    implements ObjectStorageOperations<BlobParallelUploadOptions, BlockBlobItem, Response<Void>> {
+    implements ObjectStorageOperations<BlobParallelUploadOptions, BlockBlobItem, Response<Void>>,
+    RangedObjectStorageOperations<BlobProperties> {
 
     private static final int DEFAULT_LIST_PAGE_SIZE = 1_000;
 
@@ -125,6 +138,56 @@ public class AzureBlobStorageOperations
         }
         return Optional.ofNullable(storageEntry);
 
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Content of more than 4 MiB is read with a request for every 4 MiB. The last bytes of an object take one request
+     * more, because Azure Blob Storage has no such range and the size of the object is needed to find them.</p>
+     *
+     * @since 3.2.0
+     */
+    @Override
+    @NonNull
+    public Optional<ObjectStorageRange<BlobProperties>> retrieveRange(@NonNull RetrieveRangeRequest request) {
+        BlobClient blobClient = blobContainerClient.getBlobClient(request.key());
+        BlobRequestConditions conditions = new BlobRequestConditions().setIfMatch(request.eTag());
+        BlobInputStream inputStream;
+        try {
+            inputStream = blobClient.openInputStream(new BlobInputStreamOptions()
+                .setRange(toBlobRange(request, blobClient, conditions))
+                .setRequestConditions(conditions));
+        } catch (ObjectStorageException e) {
+            throw e;
+        } catch (BlobStorageException e) {
+            if (e.getStatusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
+                return Optional.empty();
+            }
+            throw RangeFailures.failed(request, e.getStatusCode(), e);
+        } catch (RuntimeException e) {
+            // The client has no type of its own for a failed connection: it throws what Reactor wraps the cause in.
+            throw RangeFailures.failed(request, 0, e);
+        }
+        // The client has no error for an empty object, only an empty stream.
+        ContentRange contentRange = request.range().resolve(inputStream.getProperties().getBlobSize())
+            .orElseThrow(() -> new RangeNotSatisfiableException(request, null));
+        return Optional.of(new AzureBlobStorageRange(request.key(), inputStream, contentRange));
+    }
+
+    private static BlobRange toBlobRange(RetrieveRangeRequest request,
+                                         BlobClient blobClient,
+                                         BlobRequestConditions conditions) {
+        ByteRange range = request.range();
+        if (range.offset() != null) {
+            return range.length() == null ? new BlobRange(range.offset()) : new BlobRange(range.offset(), range.length());
+        }
+        BlobProperties properties = blobClient.getPropertiesWithResponse(conditions, null, Context.NONE).getValue();
+        ContentRange contentRange = range.resolve(properties.getBlobSize())
+            .orElseThrow(() -> new RangeNotSatisfiableException(request, null));
+        // The object can be replaced before its content is read.
+        conditions.setIfMatch(properties.getETag());
+        return new BlobRange(contentRange.offset(), contentRange.length());
     }
 
     @Override
