@@ -14,7 +14,7 @@ class OciObjectListing {
     private final List<String> names
 
     OciObjectListing(List<String> names) {
-        this.names = names.sort(false)
+        this.names = names.toSorted()
     }
 
     ListObjectsResponse list(ListObjectsRequest request) {

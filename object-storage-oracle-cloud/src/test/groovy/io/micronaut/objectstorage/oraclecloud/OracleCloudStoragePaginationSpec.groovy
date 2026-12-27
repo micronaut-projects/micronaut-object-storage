@@ -58,7 +58,7 @@ class OracleCloudStoragePaginationSpec extends Specification {
         List<String> names = (1..2001).collect { "object-${it.toString().padLeft(4, '0')}".toString() }
         OciObjectListing listing = new OciObjectListing(names)
         List<OciListObjectsRequest> requests = []
-        client.listObjects(_ as OciListObjectsRequest) >> { OciListObjectsRequest request ->
+        (_..3) * client.listObjects(_ as OciListObjectsRequest) >> { OciListObjectsRequest request ->
             requests << request
             listing.list(request)
         }

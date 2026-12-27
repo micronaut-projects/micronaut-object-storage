@@ -69,7 +69,7 @@ class OracleCloudStorageReactiveOperationsSpec extends Specification {
         OracleCloudStorageReactiveOperations operations =
             new OracleCloudStorageReactiveOperations(configuration(), asyncClient, Stub(RegionProvider))
         List<String> names = (1..2001).collect { "object-${it.toString().padLeft(4, '0')}".toString() }
-        List<OciListObjectsRequest> requests = stubListing(asyncClient, names)
+        List<OciListObjectsRequest> requests = stubListing(asyncClient, 3, names)
 
         when:
         Set<String> keys = Mono.from(operations.listObjects()).block()
@@ -86,7 +86,7 @@ class OracleCloudStorageReactiveOperationsSpec extends Specification {
         ObjectStorageAsyncClient asyncClient = Mock()
         OracleCloudStorageReactiveOperations operations =
             new OracleCloudStorageReactiveOperations(configuration(), asyncClient, Stub(RegionProvider))
-        List<OciListObjectsRequest> requests = stubListing(asyncClient, [
+        List<OciListObjectsRequest> requests = stubListing(asyncClient, 2, [
             "animals/cat.txt", "animals/dog.txt", "animals/fox.txt", "plants/oak.txt"
         ])
 
@@ -208,10 +208,10 @@ class OracleCloudStorageReactiveOperationsSpec extends Specification {
         configuration
     }
 
-    private List<OciListObjectsRequest> stubListing(ObjectStorageAsyncClient asyncClient, List<String> names) {
+    private List<OciListObjectsRequest> stubListing(ObjectStorageAsyncClient asyncClient, int maxCalls, List<String> names) {
         OciObjectListing listing = new OciObjectListing(names)
         List<OciListObjectsRequest> requests = []
-        asyncClient.listObjects(_ as OciListObjectsRequest, _ as AsyncHandler<OciListObjectsRequest, OciListObjectsResponse>) >> {
+        (_..maxCalls) * asyncClient.listObjects(_ as OciListObjectsRequest, _ as AsyncHandler<OciListObjectsRequest, OciListObjectsResponse>) >> {
                 OciListObjectsRequest request,
                 AsyncHandler<OciListObjectsRequest, OciListObjectsResponse> handler ->
             requests << request
