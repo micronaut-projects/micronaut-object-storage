@@ -263,6 +263,7 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
     void 'it can retrieve a range of an object'() {
         given:
         String key = "ranges/${System.nanoTime()}.txt"
+        RangedObjectStorageOperations<?> ranged = getRangedObjectStorage()
         UploadRequest uploadRequest = UploadRequest.fromBytes(TEXT.bytes, key, CONTENT_TYPE)
         uploadRequest.metadata = METADATA
         UploadResponse<?> uploaded = objectStorage.upload(uploadRequest)
@@ -278,7 +279,7 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
             (ByteRange.last(4))    : ['naut', new ContentRange(5, 4, 9)],
             (ByteRange.last(100))  : [TEXT, new ContentRange(0, 9, 9)],
         ].each { byteRange, expected ->
-            ObjectStorageRange<?> range = rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, byteRange)).get()
+            ObjectStorageRange<?> range = ranged.retrieveRange(new RetrieveRangeRequest(key, byteRange)).get()
             assert range.inputStream.withCloseable { it.text } == expected[0]
             assert range.contentRange == expected[1]
             assert range.key == key
@@ -294,8 +295,11 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
     }
 
     void 'it has no range for a missing object'() {
+        given:
+        RangedObjectStorageOperations<?> ranged = getRangedObjectStorage()
+
         expect:
-        rangedObjectStorage.retrieveRange(new RetrieveRangeRequest("ranges/missing-${System.nanoTime()}", byteRange)).empty
+        ranged.retrieveRange(new RetrieveRangeRequest("ranges/missing-${System.nanoTime()}", byteRange)).empty
 
         where:
         byteRange << [ByteRange.of(0, 5), ByteRange.from(5), ByteRange.last(5)]
@@ -304,10 +308,11 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
     void 'it refuses a range without any byte of the object'() {
         given:
         String key = "ranges/${System.nanoTime()}.txt"
+        RangedObjectStorageOperations<?> ranged = getRangedObjectStorage()
         objectStorage.upload(UploadRequest.fromBytes(content.bytes, key, CONTENT_TYPE))
 
         when:
-        rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, byteRange))
+        ranged.retrieveRange(new RetrieveRangeRequest(key, byteRange))
 
         then:
         thrown(RangeNotSatisfiableException)
@@ -327,22 +332,23 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
     void 'it can retrieve further ranges of the same object by its ETag'() {
         given:
         String key = "ranges/${System.nanoTime()}.txt"
+        RangedObjectStorageOperations<?> ranged = getRangedObjectStorage()
         objectStorage.upload(UploadRequest.fromBytes(TEXT.bytes, key, CONTENT_TYPE))
 
         when:
-        ObjectStorageRange<?> first = rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, ByteRange.of(0, 5))).get()
+        ObjectStorageRange<?> first = ranged.retrieveRange(new RetrieveRangeRequest(key, ByteRange.of(0, 5))).get()
         first.inputStream.close()
         String eTag = first.ETag.get()
 
         then:
         [ByteRange.from(5), ByteRange.last(4)].each { next ->
-            ObjectStorageRange<?> second = rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, next, eTag)).get()
+            ObjectStorageRange<?> second = ranged.retrieveRange(new RetrieveRangeRequest(key, next, eTag)).get()
             assert second.inputStream.withCloseable { it.text } == 'naut'
         }
 
         when:
         objectStorage.upload(UploadRequest.fromBytes(NEW_TEXT.bytes, key, CONTENT_TYPE))
-        rangedObjectStorage.retrieveRange(new RetrieveRangeRequest(key, byteRange, eTag))
+        ranged.retrieveRange(new RetrieveRangeRequest(key, byteRange, eTag))
 
         then:
         thrown(ObjectModifiedException)
@@ -403,6 +409,9 @@ abstract class ObjectStorageOperationsSpecification extends Specification {
 
     abstract BucketOperations<?> getBucketOperations()
 
+    /**
+     * Call this in a {@code given} block: Spock reports an aborted test as a failure in blocks with conditions.
+     */
     RangedObjectStorageOperations<?> getRangedObjectStorage() {
         if (!(objectStorage instanceof RangedObjectStorageOperations)) {
             throw new TestAbortedException('The storage does not implement ranged reads')

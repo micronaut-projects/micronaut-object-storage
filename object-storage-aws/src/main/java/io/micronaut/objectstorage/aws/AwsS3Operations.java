@@ -206,7 +206,7 @@ public class AwsS3Operations implements ObjectStorageOperations<
             throw RangeFailures.ignored(request, response.contentLength());
         }
         try {
-            return Optional.of(new AwsS3ObjectStorageRange(request.key(), responseInputStream));
+            return Optional.of(RangeFailures.checked(request, new AwsS3ObjectStorageRange(request.key(), responseInputStream)));
         } catch (RuntimeException e) {
             responseInputStream.abort();
             throw RangeFailures.failed(request, 0, e);

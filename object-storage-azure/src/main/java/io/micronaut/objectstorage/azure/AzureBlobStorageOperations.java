@@ -170,9 +170,12 @@ public class AzureBlobStorageOperations
             throw RangeFailures.failed(request, 0, e);
         }
         // The client has no error for an empty object, only an empty stream.
-        ContentRange contentRange = request.range().resolve(inputStream.getProperties().getBlobSize())
-            .orElseThrow(() -> new RangeNotSatisfiableException(request, null));
-        return Optional.of(new AzureBlobStorageRange(request.key(), inputStream, contentRange));
+        Optional<ContentRange> contentRange = request.range().resolve(inputStream.getProperties().getBlobSize());
+        if (contentRange.isEmpty()) {
+            inputStream.close();
+            throw new RangeNotSatisfiableException(request, null);
+        }
+        return Optional.of(new AzureBlobStorageRange(request.key(), inputStream, contentRange.get()));
     }
 
     private static BlobRange toBlobRange(RetrieveRangeRequest request,

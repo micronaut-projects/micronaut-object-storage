@@ -17,7 +17,9 @@ package io.micronaut.objectstorage.internal;
 
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.objectstorage.ObjectStorageException;
+import io.micronaut.objectstorage.range.ContentRange;
 import io.micronaut.objectstorage.range.ObjectModifiedException;
+import io.micronaut.objectstorage.range.ObjectStorageRange;
 import io.micronaut.objectstorage.range.RangeNotSatisfiableException;
 import io.micronaut.objectstorage.range.RetrieveRangeRequest;
 import org.jspecify.annotations.NonNull;
@@ -55,6 +57,25 @@ public final class RangeFailures {
                 cause
             );
         };
+    }
+
+    /**
+     * Compares the range in a response with the one of the request, for storages that report it in the response.
+     *
+     * @param request the range request
+     * @param range the result for the response
+     * @param <T> the type of the result
+     * @return the result
+     * @throws ObjectStorageException if the content is of another range than was requested
+     */
+    @NonNull
+    public static <T extends ObjectStorageRange<?>> T checked(@NonNull RetrieveRangeRequest request, @NonNull T range) {
+        ContentRange actual = range.getContentRange();
+        ContentRange expected = request.range().resolve(actual.objectSize()).orElse(null);
+        if (!actual.equals(expected)) {
+            throw new ObjectStorageException("The storage sent [" + actual + "] and not [" + expected + "]");
+        }
+        return range;
     }
 
     /**

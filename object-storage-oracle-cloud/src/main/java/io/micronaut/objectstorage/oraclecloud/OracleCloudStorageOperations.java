@@ -224,7 +224,7 @@ public class OracleCloudStorageOperations
             throw closing(response, RangeFailures.ignored(request, response.getContentLength()));
         }
         try {
-            return Optional.of(new OracleCloudStorageRange(request.key(), response));
+            return Optional.of(RangeFailures.checked(request, new OracleCloudStorageRange(request.key(), response)));
         } catch (RuntimeException e) {
             throw closing(response, RangeFailures.failed(request, 0, e));
         }

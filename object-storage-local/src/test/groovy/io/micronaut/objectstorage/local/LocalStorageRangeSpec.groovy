@@ -20,7 +20,8 @@ class LocalStorageRangeSpec extends Specification {
 
     void setup() {
         def configuration = new LocalStorageConfiguration('default')
-        configuration.path = directory
+        // The provider has directories of its own beside the bucket
+        configuration.path = Files.createDirectory(directory.resolve('bucket'))
         operations = new LocalStorageOperations(configuration, new LocalStorageObjectMetadataOperations(configuration))
     }
 
@@ -64,17 +65,39 @@ class LocalStorageRangeSpec extends Specification {
 
     void 'a file that was not uploaded has ranges but no ETag'() {
         given:
-        Files.writeString(directory.resolve('key'), 'micronaut')
+        Files.writeString(directory.resolve('bucket/key'), 'micronaut')
 
-        expect:
-        range(ByteRange.last(4)).inputStream.withCloseable { it.text } == 'naut'
-        range(ByteRange.last(4)).ETag.empty
+        when:
+        ObjectStorageRange<Path> range = range(ByteRange.last(4))
+
+        then:
+        range.inputStream.withCloseable { it.text } == 'naut'
+        range.ETag.empty
+        range.contentType.empty
 
         when:
         operations.retrieveRange(new RetrieveRangeRequest('key', ByteRange.last(4), 'etag'))
 
         then:
         thrown(ObjectModifiedException)
+    }
+
+    void 'the content type of #key is #expected if it was uploaded with #contentType'() {
+        given:
+        operations.upload(UploadRequest.fromBytes('{}'.bytes, key, contentType))
+
+        when:
+        ObjectStorageRange<Path> range = operations.retrieveRange(new RetrieveRangeRequest(key, ByteRange.from(0))).get()
+        range.inputStream.close()
+
+        then:
+        range.contentType == Optional.of(expected)
+
+        where:
+        key        | contentType        || expected
+        'key'      | 'application/json' || 'application/json'
+        'key.html' | 'application/json' || 'application/json'
+        'key.html' | null               || 'text/html'
     }
 
     void 'a directory is not an object'() {

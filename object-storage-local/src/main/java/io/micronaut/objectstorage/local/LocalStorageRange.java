@@ -38,6 +38,8 @@ public class LocalStorageRange extends LocalStorageEntry implements ObjectStorag
     private final ContentRange contentRange;
     @Nullable
     private final String eTag;
+    @Nullable
+    private final String contentType;
 
     /**
      * @param key the object path
@@ -46,22 +48,30 @@ public class LocalStorageRange extends LocalStorageEntry implements ObjectStorag
      * @param inputStream the content of the file from the start of the range
      * @param contentRange the bytes to read
      * @param eTag the ETag of the object, if there is one
+     * @param contentType the content type that the object was uploaded with, if there is one
      */
     LocalStorageRange(@NonNull String key,
                       @NonNull Path file,
                       @NonNull Map<String, String> metadata,
                       @NonNull InputStream inputStream,
                       @NonNull ContentRange contentRange,
-                      @Nullable String eTag) {
+                      @Nullable String eTag,
+                      @Nullable String contentType) {
         super(key, file, metadata);
         this.inputStream = new LimitedInputStream(inputStream, contentRange.length());
         this.contentRange = contentRange;
         this.eTag = eTag;
+        this.contentType = contentType;
     }
 
     @Override
     public InputStream getInputStream() {
         return inputStream;
+    }
+
+    @Override
+    public Optional<String> getContentType() {
+        return contentType == null ? super.getContentType() : Optional.of(contentType);
     }
 
     @Override

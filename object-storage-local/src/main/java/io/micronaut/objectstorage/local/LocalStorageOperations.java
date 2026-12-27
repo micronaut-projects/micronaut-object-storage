@@ -243,7 +243,8 @@ public class LocalStorageOperations implements ObjectStorageOperations<
                 metadata.map(ObjectMetadataEntry::metadata).orElse(Map.of()),
                 Channels.newInputStream(channel),
                 contentRange,
-                eTag
+                eTag,
+                metadata.map(ObjectMetadataEntry::contentType).orElse(null)
             );
             channel = null;
             return Optional.of(range);

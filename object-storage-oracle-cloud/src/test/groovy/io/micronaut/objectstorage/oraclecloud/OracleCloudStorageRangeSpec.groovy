@@ -95,7 +95,7 @@ class OracleCloudStorageRangeSpec extends Specification {
         e.class == ObjectStorageException
 
         where:
-        contentRange << ['bytes 5-8/*', 'bytes 5-/9', 'bytes 8-5/9', 'bytes 5-8/3']
+        contentRange << ['bytes 5-8/*', 'bytes 5-/9', 'bytes 8-5/9', 'bytes 5-8/3', 'bytes 0-3/9', 'bytes 5-7/9']
     }
 
     void 'a response with #length bytes and without a range is a #type.simpleName'() {

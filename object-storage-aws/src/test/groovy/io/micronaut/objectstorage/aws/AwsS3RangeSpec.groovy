@@ -53,7 +53,7 @@ class AwsS3RangeSpec extends Specification {
         aborted
 
         where:
-        contentRange << ['bytes 5-8/*', 'bytes 8-5/9', 'bytes 5-8/3', '']
+        contentRange << ['bytes 5-8/*', 'bytes 8-5/9', 'bytes 5-8/3', 'bytes 0-3/9', 'bytes 5-7/9', '']
     }
 
     void 'an empty object without a range has no content'() {
