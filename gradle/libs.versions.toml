@@ -14,8 +14,8 @@ gcp-libraries = "26.97.0"
 bytebuddy = "1.18.17-jdk5"
 # Gradle plugins
 micronaut-gradle-plugin = "5.1.0"
-kotlin-gradle-plugin = "2.4.21"
-kotlin-gradle-ksp-plugin = "2.3.13"
+kotlin-gradle-plugin = "2.5.0"
+kotlin-gradle-ksp-plugin = "2.3.16"
 [libraries]
 # Core
 micronaut-core = { module = 'io.micronaut:micronaut-core-bom', version.ref = 'micronaut' }
