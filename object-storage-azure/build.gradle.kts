@@ -8,10 +8,10 @@ dependencies {
     api(libs.azure.storage.blob)
 
     constraints {
-        api("com.fasterxml.jackson.core:jackson-core:2.23.1") {
+        api(libs.jackson2.core) {
             because("Require a version without the known Jackson vulnerabilities brought by the Azure SDK")
         }
-        api("com.fasterxml.jackson.core:jackson-databind:2.23.1") {
+        api(libs.jackson2.databind) {
             because("Require a version without the known Jackson vulnerabilities brought by the Azure SDK")
         }
     }
