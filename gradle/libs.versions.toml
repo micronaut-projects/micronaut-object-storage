@@ -1,8 +1,8 @@
 [versions]
-micronaut-platform = "5.2.9"
+micronaut-platform = "5.2.11"
 micronaut = "5.3.3"
 micronaut-test = "5.1.0"
-micronaut-aws = "5.1.1"
+micronaut-aws = "5.1.2"
 micronaut-azure = "6.2.0"
 micronaut-gcp = "6.2.0"
 micronaut-oracle-cloud = "6.2.5"
@@ -11,12 +11,17 @@ micronaut-validation = "5.2.1"
 micronaut-logging = "2.1.0"
 
 gcp-libraries = "26.97.0"
+jackson2 = "2.23.1"
+opentelemetry = "1.69.1"
 bytebuddy = "1.18.17-jdk5"
 # Gradle plugins
 micronaut-gradle-plugin = "5.1.0"
-kotlin-gradle-plugin = "2.4.21"
-kotlin-gradle-ksp-plugin = "2.3.13"
+kotlin-gradle-plugin = "2.5.0"
+kotlin-gradle-ksp-plugin = "2.3.16"
 [libraries]
+jackson2-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson2" }
+jackson2-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson2" }
+opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "opentelemetry" }
 # Core
 micronaut-core = { module = 'io.micronaut:micronaut-core-bom', version.ref = 'micronaut' }
 micronaut-platform = { module = 'io.micronaut.platform:micronaut-platform', version.ref = 'micronaut-platform' }
