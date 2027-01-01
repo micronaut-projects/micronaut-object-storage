@@ -41,7 +41,7 @@ public class GoogleCloudStorageModuleConfiguration extends AbstractObjectStorage
      * Whether to use gRPC as the transport for Google Cloud Storage.
      *
      * @return {@code true} if gRPC transport is enabled
-     * @since 3.1.1
+     * @since 3.2.0
      */
     public boolean isGrpcEnabled() {
         return grpcEnabled;
@@ -51,7 +51,7 @@ public class GoogleCloudStorageModuleConfiguration extends AbstractObjectStorage
      * Sets whether to use gRPC as the transport for Google Cloud Storage.
      *
      * @param grpcEnabled Whether gRPC transport is enabled
-     * @since 3.1.1
+     * @since 3.2.0
      */
     public void setGrpcEnabled(boolean grpcEnabled) {
         this.grpcEnabled = grpcEnabled;

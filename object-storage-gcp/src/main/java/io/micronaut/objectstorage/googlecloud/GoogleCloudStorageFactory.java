@@ -18,6 +18,7 @@ package io.micronaut.objectstorage.googlecloud;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.storage.Storage;
 import com.google.cloud.storage.StorageOptions;
+import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
 import io.micronaut.gcp.GoogleCloudConfiguration;
@@ -78,6 +79,7 @@ public class GoogleCloudStorageFactory {
      * @return the {@link Storage}
      */
     @Requires(bean = StorageOptions.class)
+    @Bean(preDestroy = "close")
     @Singleton
     @NonNull
     public Storage storage(@NonNull StorageOptions storageOptions) {

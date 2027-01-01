@@ -3,10 +3,12 @@ package io.micronaut.objectstorage.googlecloud
 import com.google.auth.oauth2.GoogleCredentials
 import com.google.cloud.storage.GrpcStorageOptions
 import com.google.cloud.storage.HttpStorageOptions
+import com.google.cloud.storage.Storage
 import com.google.cloud.storage.StorageOptions
 import io.micronaut.context.ApplicationContext
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Primary
+import io.micronaut.context.annotation.Replaces
 import io.micronaut.context.annotation.Requires
 import io.micronaut.context.event.BeanCreatedEvent
 import io.micronaut.context.event.BeanCreatedEventListener
@@ -18,9 +20,13 @@ import spock.lang.Specification
 class GoogleCloudStorageFactorySpec extends Specification {
 
     private static final String SPEC_NAME = 'GoogleCloudStorageFactorySpec'
+    private static final String CLOSE_SPEC_NAME = 'GoogleCloudStorageFactorySpecClose'
 
     @Shared
     static GoogleCredentials credentialsMock
+
+    @Shared
+    static StorageOptions storageOptionsMock
 
     void "uses gRPC storage options when gRPC transport is enabled"() {
         given:
@@ -60,6 +66,42 @@ class GoogleCloudStorageFactorySpec extends Specification {
 
         cleanup:
         context.close()
+    }
+
+    void "closes the client with the application context"() {
+        given:
+        Storage storage = Mock(Storage)
+        storageOptionsMock = Mock(StorageOptions) {
+            getService() >> storage
+        }
+        ApplicationContext context = ApplicationContext.run([
+                'gcp.project-id'          : 'test-project',
+                'gcp.credentials.enabled' : false,
+                'spec.name'               : CLOSE_SPEC_NAME
+        ])
+
+        when:
+        Storage bean = context.getBean(Storage)
+
+        then:
+        bean.is(storage)
+
+        when:
+        context.close()
+
+        then:
+        1 * storage.close()
+    }
+
+    @Factory
+    @Requires(property = 'spec.name', value = CLOSE_SPEC_NAME)
+    static class TestStorageOptionsFactory {
+
+        @Singleton
+        @Replaces(value = StorageOptions, factory = GoogleCloudStorageFactory)
+        StorageOptions storageOptions() {
+            storageOptionsMock
+        }
     }
 
     @Factory
