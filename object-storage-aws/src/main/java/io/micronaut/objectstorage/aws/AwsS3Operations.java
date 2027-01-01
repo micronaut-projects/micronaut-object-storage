@@ -23,6 +23,7 @@ import io.micronaut.objectstorage.InputStreamMapper;
 import io.micronaut.objectstorage.ObjectStorageException;
 import io.micronaut.objectstorage.ObjectStorageOperations;
 import io.micronaut.objectstorage.configuration.ToggeableCondition;
+import io.micronaut.objectstorage.internal.RangeFailures;
 import io.micronaut.objectstorage.multipart.AbortMultipartUploadRequest;
 import io.micronaut.objectstorage.multipart.CompleteMultipartUploadRequest;
 import io.micronaut.objectstorage.multipart.CompleteMultipartUploadResponse;
@@ -35,6 +36,9 @@ import io.micronaut.objectstorage.multipart.MultipartPart;
 import io.micronaut.objectstorage.multipart.MultipartUploadHandle;
 import io.micronaut.objectstorage.multipart.UploadPartRequest;
 import io.micronaut.objectstorage.multipart.UploadPartResponse;
+import io.micronaut.objectstorage.range.ObjectStorageRange;
+import io.micronaut.objectstorage.range.RangedObjectStorageOperations;
+import io.micronaut.objectstorage.range.RetrieveRangeRequest;
 import io.micronaut.objectstorage.request.BytesUploadRequest;
 import io.micronaut.objectstorage.request.CreatePresignedUploadRequest;
 import io.micronaut.objectstorage.request.FileUploadRequest;
@@ -96,7 +100,8 @@ public class AwsS3Operations implements ObjectStorageOperations<
     PutObjectRequest.Builder, PutObjectResponse, DeleteObjectResponse>, MultipartObjectStorageOperations<
     software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse,
     software.amazon.awssdk.services.s3.model.UploadPartResponse,
-    software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse> {
+    software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse>,
+    RangedObjectStorageOperations<GetObjectResponse> {
 
     private static final int DEFAULT_LIST_PAGE_SIZE = 1_000;
     private static final String LEGACY_CONTINUATION_TOKEN_PREFIX = "aws-s3:v1:";
@@ -168,6 +173,43 @@ public class AwsS3Operations implements ObjectStorageOperations<
         } catch (AwsServiceException | SdkClientException e) {
             String msg = String.format("Error when trying to retrieve a file with key [%s] from Amazon S3", key);
             throw new ObjectStorageException(msg, e);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @since 3.2.0
+     */
+    @Override
+    @NonNull
+    public Optional<ObjectStorageRange<GetObjectResponse>> retrieveRange(@NonNull RetrieveRangeRequest request) {
+        ResponseInputStream<GetObjectResponse> responseInputStream;
+        try {
+            responseInputStream = s3Client.getObject(GetObjectRequest.builder()
+                .bucket(configuration.getBucket())
+                .key(request.key())
+                .range(request.range().toString())
+                .ifMatch(request.eTag())
+                .build());
+        } catch (NoSuchKeyException _) {
+            return Optional.empty();
+        } catch (AwsServiceException e) {
+            throw RangeFailures.failed(request, e.statusCode(), e);
+        } catch (SdkClientException e) {
+            throw RangeFailures.failed(request, 0, e);
+        }
+        GetObjectResponse response = responseInputStream.response();
+        if (response.contentRange() == null) {
+            // Do not download the rest of the object.
+            responseInputStream.abort();
+            throw RangeFailures.ignored(request, response.contentLength());
+        }
+        try {
+            return Optional.of(RangeFailures.checked(request, new AwsS3ObjectStorageRange(request.key(), responseInputStream)));
+        } catch (RuntimeException e) {
+            responseInputStream.abort();
+            throw RangeFailures.failed(request, 0, e);
         }
     }
 

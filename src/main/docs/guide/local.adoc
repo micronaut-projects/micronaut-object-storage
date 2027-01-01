@@ -122,5 +122,6 @@ include::doc-examples/example-java/src/test/resources/application-testing.yml[]
 ----
 
 The concrete implementation of `ObjectStorageOperations` is api:objectstorage.local.LocalStorageOperations[].
+It also implements api:objectstorage.range.RangedObjectStorageOperations[] for <<rangedReads,ranged reads>>.
 The local module also provides api:objectstorage.multipart.MultipartObjectStorageOperations[] for multipart upload lifecycle support.
 See the <<multipartUploads,Multipart Uploads>> guide for the portable multipart API.

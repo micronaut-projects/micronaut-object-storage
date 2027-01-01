@@ -17,6 +17,7 @@ package io.micronaut.objectstorage.oraclecloud;
 
 import com.oracle.bmc.auth.RegionProvider;
 import com.oracle.bmc.model.BmcException;
+import com.oracle.bmc.model.Range;
 import com.oracle.bmc.objectstorage.ObjectStorage;
 import com.oracle.bmc.objectstorage.model.CommitMultipartUploadDetails;
 import com.oracle.bmc.objectstorage.model.CommitMultipartUploadPartDetails;
@@ -45,6 +46,7 @@ import io.micronaut.core.util.CollectionUtils;
 import io.micronaut.objectstorage.ObjectStorageException;
 import io.micronaut.objectstorage.ObjectStorageOperations;
 import io.micronaut.objectstorage.configuration.ToggeableCondition;
+import io.micronaut.objectstorage.internal.RangeFailures;
 import io.micronaut.objectstorage.multipart.AbortMultipartUploadRequest;
 import io.micronaut.objectstorage.multipart.CompleteMultipartUploadRequest;
 import io.micronaut.objectstorage.multipart.CompleteMultipartUploadResponse;
@@ -57,6 +59,10 @@ import io.micronaut.objectstorage.multipart.MultipartPart;
 import io.micronaut.objectstorage.multipart.MultipartUploadHandle;
 import io.micronaut.objectstorage.multipart.UploadPartRequest;
 import io.micronaut.objectstorage.multipart.UploadPartResponse;
+import io.micronaut.objectstorage.range.ByteRange;
+import io.micronaut.objectstorage.range.ObjectStorageRange;
+import io.micronaut.objectstorage.range.RangedObjectStorageOperations;
+import io.micronaut.objectstorage.range.RetrieveRangeRequest;
 import io.micronaut.objectstorage.request.CreatePresignedUploadRequest;
 import io.micronaut.objectstorage.request.ListObjectsRequest;
 import io.micronaut.objectstorage.request.UploadRequest;
@@ -67,7 +73,9 @@ import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Collections;
@@ -96,7 +104,8 @@ public class OracleCloudStorageOperations
     MultipartObjectStorageOperations<
         com.oracle.bmc.objectstorage.responses.CreateMultipartUploadResponse,
         com.oracle.bmc.objectstorage.responses.UploadPartResponse,
-        com.oracle.bmc.objectstorage.responses.CommitMultipartUploadResponse> {
+        com.oracle.bmc.objectstorage.responses.CommitMultipartUploadResponse>,
+    RangedObjectStorageOperations<GetObjectResponse> {
 
     private static final int DEFAULT_LIST_PAGE_SIZE = 1_000;
     private static final Logger LOG = LoggerFactory.getLogger(OracleCloudStorageOperations.class);
@@ -186,6 +195,60 @@ public class OracleCloudStorageOperations
             }
             return Optional.empty();
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @since 3.2.0
+     */
+    @Override
+    @NonNull
+    public Optional<ObjectStorageRange<GetObjectResponse>> retrieveRange(@NonNull RetrieveRangeRequest request) {
+        GetObjectResponse response;
+        try {
+            response = client.getObject(GetObjectRequest.builder()
+                .bucketName(configuration.getBucket())
+                .namespaceName(configuration.getNamespace())
+                .objectName(request.key())
+                .range(toRange(request.range()))
+                .ifMatch(request.eTag())
+                .build());
+        } catch (BmcException e) {
+            if (e.getStatusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
+                return Optional.empty();
+            }
+            throw RangeFailures.failed(request, e.getStatusCode(), e);
+        }
+        if (response.getContentRange() == null) {
+            throw closing(response, RangeFailures.ignored(request, response.getContentLength()));
+        }
+        try {
+            return Optional.of(RangeFailures.checked(request, new OracleCloudStorageRange(request.key(), response)));
+        } catch (RuntimeException e) {
+            throw closing(response, RangeFailures.failed(request, 0, e));
+        }
+    }
+
+    private static Range toRange(ByteRange range) {
+        Long offset = range.offset();
+        Long length = range.length();
+        if (offset == null) {
+            return new Range(null, length);
+        }
+        return new Range(offset, length == null ? null : offset + length - 1);
+    }
+
+    private static ObjectStorageException closing(GetObjectResponse response, ObjectStorageException failure) {
+        InputStream inputStream = response.getInputStream();
+        if (inputStream != null) {
+            try {
+                inputStream.close();
+            } catch (IOException e) {
+                failure.addSuppressed(e);
+            }
+        }
+        return failure;
     }
 
     @Override

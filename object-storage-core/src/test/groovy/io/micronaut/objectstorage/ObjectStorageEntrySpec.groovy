@@ -50,6 +50,35 @@ class ObjectStorageEntrySpec extends Specification {
         response.header(HttpHeaders.CONTENT_DISPOSITION).startsWith("attachment; filename=\"${entry.key}\"")
     }
 
+    void "converting to SystemFile closes the only stream it opens when reading #result"() {
+        given:
+        InputStream content = Mock()
+        ObjectStorageEntry<?> entry = Mock(ObjectStorageEntry) {
+            getKey() >> 'key'
+            getContentType() >> Optional.empty()
+            toSystemFile() >> { callRealMethod() }
+        }
+
+        when:
+        Throwable failure = null
+        try {
+            entry.toSystemFile()
+        } catch (ObjectStorageException e) {
+            failure = e.cause
+        }
+
+        then:
+        failure == expected
+        1 * entry.getInputStream() >> content
+        1 * content.transferTo(_) >> { if (expected) { throw expected }; 0L }
+        1 * content.close()
+
+        where:
+        result  | expected
+        'works' | null
+        'fails' | new IOException('broken')
+    }
+
     static class DummyObjectStorageEntry implements ObjectStorageEntry {
 
         private File file = createTempFile().toFile()

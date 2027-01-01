@@ -100,8 +100,10 @@ public interface ObjectStorageEntry<O> {
             String fileName = key.substring(key.lastIndexOf(File.separator) + 1);
             File file = Files.createTempFile("", fileName).toFile();
             file.deleteOnExit();
-            Files.copy(getInputStream(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            getInputStream().close();
+            // An entry can open a new stream for every call
+            try (InputStream content = getInputStream()) {
+                Files.copy(content, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
             MediaType mediaType = MediaType.of(getContentType().orElse(MediaType.ALL));
             return new SystemFile(file, mediaType).attach(fileName);
         } catch (IOException e) {

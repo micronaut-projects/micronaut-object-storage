@@ -21,6 +21,7 @@ import io.micronaut.objectstorage.ObjectStorageEntry;
 
 import java.io.InputStream;
 import java.nio.channels.Channels;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
 
@@ -59,7 +60,8 @@ public class GoogleCloudStorageEntry implements ObjectStorageEntry<Blob> {
     @NonNull
     @Override
     public Map<String, String> getMetadata() {
-        return blob.getMetadata();
+        Map<String, String> metadata = blob.getMetadata();
+        return metadata == null ? Collections.emptyMap() : metadata;
     }
 
     @NonNull

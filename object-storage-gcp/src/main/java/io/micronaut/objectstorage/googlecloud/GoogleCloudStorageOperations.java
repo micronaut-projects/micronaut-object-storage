@@ -29,6 +29,13 @@ import io.micronaut.core.util.CollectionUtils;
 import io.micronaut.objectstorage.ObjectStorageException;
 import io.micronaut.objectstorage.ObjectStorageOperations;
 import io.micronaut.objectstorage.configuration.ToggeableCondition;
+import io.micronaut.objectstorage.internal.RangeFailures;
+import io.micronaut.objectstorage.range.ContentRange;
+import io.micronaut.objectstorage.range.ObjectModifiedException;
+import io.micronaut.objectstorage.range.ObjectStorageRange;
+import io.micronaut.objectstorage.range.RangeNotSatisfiableException;
+import io.micronaut.objectstorage.range.RangedObjectStorageOperations;
+import io.micronaut.objectstorage.range.RetrieveRangeRequest;
 import io.micronaut.objectstorage.request.CreatePresignedUploadRequest;
 import io.micronaut.objectstorage.request.ListObjectsRequest;
 import io.micronaut.objectstorage.request.UploadRequest;
@@ -60,7 +67,7 @@ import java.util.function.Consumer;
 @Requires(condition = ToggeableCondition.class)
 @Requires(beans = GoogleCloudStorageConfiguration.class)
 public class GoogleCloudStorageOperations
-    implements ObjectStorageOperations<BlobInfo.Builder, Blob, Boolean> {
+    implements ObjectStorageOperations<BlobInfo.Builder, Blob, Boolean>, RangedObjectStorageOperations<Blob> {
 
     private static final int DEFAULT_LIST_PAGE_SIZE = 1_000;
 
@@ -111,6 +118,34 @@ public class GoogleCloudStorageOperations
             String msg = String.format("Error when trying to retrieve an object with key [%s] from Google Cloud Storage", key);
             throw new ObjectStorageException(msg, e);
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>This makes two requests, because the client does not return the size and the ETag of the object with its content:
+     * one for the properties of the object, and one for the range when the content is first read.</p>
+     *
+     * @since 3.2.0
+     */
+    @Override
+    @NonNull
+    public Optional<ObjectStorageRange<Blob>> retrieveRange(@NonNull RetrieveRangeRequest request) {
+        Blob blob;
+        try {
+            blob = storage.get(BlobId.of(configuration.getBucket(), request.key()));
+        } catch (StorageException e) {
+            throw RangeFailures.failed(request, e.getCode(), e);
+        }
+        if (blob == null) {
+            return Optional.empty();
+        }
+        if (request.eTag() != null && !request.eTag().equals(blob.getEtag())) {
+            throw new ObjectModifiedException(request, null);
+        }
+        ContentRange contentRange = request.range().resolve(blob.getSize())
+            .orElseThrow(() -> new RangeNotSatisfiableException(request, null));
+        return Optional.of(new GoogleCloudStorageRange(blob, contentRange));
     }
 
     @Override
