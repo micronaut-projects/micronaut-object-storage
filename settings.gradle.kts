@@ -12,7 +12,7 @@ pluginManagement {
 }
 
 plugins {
-    id("io.micronaut.build.shared.settings") version "8.3.0"
+    id("io.micronaut.build.shared.settings") version "8.4.0"
 }
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
@@ -34,6 +34,7 @@ include("doc-examples:example-java")
 include("doc-examples:example-groovy")
 include("doc-examples:example-kotlin")
 include("doc-examples:example-python")
+include("doc-examples:example-scala")
 include("test-suite-utils")
 configure<MicronautBuildSettingsExtension> {
     useStandardizedProjectNames.set(true)
