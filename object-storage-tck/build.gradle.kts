@@ -16,7 +16,3 @@ dependencies {
     implementation(mnTest.micronaut.test.spock)
     testRuntimeOnly(mn.micronaut.jackson.databind)
 }
-
-repositories {
-    mavenCentral()
-}

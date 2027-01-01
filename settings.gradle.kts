@@ -2,6 +2,10 @@ import io.micronaut.build.MicronautBuildSettingsExtension
 
 pluginManagement {
     repositories {
+        maven {
+            name = providers.gradleProperty("mavenCentralMirrorName").get()
+            url = uri(providers.gradleProperty("mavenCentralMirrorUrl").get())
+        }
         gradlePluginPortal()
         mavenCentral()
     }
