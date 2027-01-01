@@ -18,7 +18,11 @@ export class LogoServiceTest {
     async itResolvesObjectsByUri(): Promise<void> {
         await this.pictures.upload(UploadRequest.fromBytes(new TextEncoder().encode("micronaut"), "avatars/logo.png"));
 
-        const logo = this.logoService.retrieveLogo();
-        Assertions.assertEquals("micronaut", new TextDecoder().decode(new Uint8Array(logo!.readAllBytes())));
+        const logo = this.logoService.retrieveLogo()!;
+        try {
+            Assertions.assertEquals("micronaut", new TextDecoder().decode(new Uint8Array(logo.readAllBytes())));
+        } finally {
+            logo.close();
+        }
     }
 }
