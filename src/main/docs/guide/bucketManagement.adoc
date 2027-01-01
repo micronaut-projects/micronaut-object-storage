@@ -17,6 +17,9 @@ If you also need a non-blocking lifecycle API, inject `ReactiveBucketOperations`
 
 snippet::example.BucketService[project-base="doc-examples/example", source="main", indent="0", tags="reactive-bucket-operations"]
 
+[.lang-typescript]
+NOTE: A `for await` loop subscribes to the `Publisher`, and `await` alone does not.
+
 NOTE: Creating or deleting a bucket or container does not retarget an already injected `ObjectStorageOperations` bean.
 Existing object-operation beans continue to use the configured default bucket or container for their named storage.
 
